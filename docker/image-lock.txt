@@ -47,7 +47,7 @@ munkres==1.1.4
 mutagen==1.48.1
 numpy==2.5.5
 opentelemetry-api==1.45.2
-packaging==26.3
+packaging==26.4
 pathvalidate==2.5.2
 pillow==13.0.0
 platformdirs==4.14.8
@@ -74,7 +74,7 @@ standard-chunk==3.13.0
 standard-sunau==3.13.0
 starlette==1.10.0
 syncedlyrics==1.0.1
-tomlkit==0.15.2
+tomlkit==0.15.3
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 Unidecode==1.4.0
