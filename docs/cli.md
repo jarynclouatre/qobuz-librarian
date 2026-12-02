@@ -43,7 +43,8 @@ A real Library walk or Gap Fill run refreshes the collection backup after it
 scans every artist it set out to. A dry run, a walk you stop or interrupt, an
 artist it could not read, or anything left to retry leaves the current backup
 unchanged, so the backup always describes a walk that finished. A walk you
-stop with `s` exits with status 0.
+stop with `s` exits with status 0. `--collection-backup` writes it now, as
+**Back up now** in Settings does.
 
 Choose `s` in the menu to open Settings, or use the flag to jump straight in.
 It writes to the same store the web Settings page saves to, and `--dry-run`
@@ -96,6 +97,9 @@ docker compose run --rm qobuz-librarian cli --lyrics-walk
 # Start the next walk fresh, revisiting artists and albums already reviewed
 docker compose run --rm qobuz-librarian cli --reset-walk-seen
 
+# Write the collection backup now
+docker compose run --rm qobuz-librarian cli --collection-backup
+
 # Full flag reference
 docker compose run --rm qobuz-librarian cli --help
 ```
@@ -129,6 +133,7 @@ docker compose run --rm qobuz-librarian cli --help
 | `--migrate` | Reorganise an existing library into the Artist/Album layout (menu: Library migration) |
 | `--settings` | Set download quality, whether downsampling keeps the originals, and the behaviour toggles |
 | `--reset-walk-seen` | Forget which artists and albums the walks have answered, and exit |
+| `--collection-backup` | Write the collection backup now (web: Settings → Back up now), and exit |
 | `--no-catalog` | Skip the missing-albums step in Artist mode and the Library walk |
 | `--[no-]include-live`, `--[no-]include-comps`, `--[no-]include-singles`, `--[no-]include-other` | List live releases, compilations, EPs and singles, or releases Qobuz files under other among missing albums (default: the Library review's switches) |
 | `--[no-]include-bonus` | Offer to fill albums whose only missing tracks are other versions of songs they have, in Artist mode, the Library walk and Gap Fill (default: the Library review's Bonus versions switch) |

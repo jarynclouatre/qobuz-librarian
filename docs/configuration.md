@@ -22,7 +22,7 @@ These settings apply to new jobs. A field you change on the Settings page wins o
 | `QL_MUSIC_DIR` | `./music` | Music library; beets imports into this |
 | `QL_STAGING_DIR` | `./staging` | Scratch space for in-progress downloads |
 | `QL_UPGRADE_BACKUPS` | `./upgrade_backups` | Backups of files Upgrade, Repair and the other tools replace |
-| `QL_COLLECTION_BACKUPS` | `./collection_backups` | Collection backups, saved after a finished Library scan, terminal Library walk or Gap Fill run (**Settings → Collection backup**) |
+| `QL_COLLECTION_BACKUPS` | `./collection_backups` | Collection backups, saved after a finished Library scan, terminal Library walk or Gap Fill run, and by **Back up now** or `--collection-backup` (**Settings → Collection backup**) |
 | `WEB_PORT` | `8666` | Host port for the web UI |
 
 The bundled `compose.yaml` also hands the folder values you set here to the app, so Settings and Diagnostics can name the host folder. A folder left at its default, or set some other way, shows as the path inside the container, such as `/music`.
@@ -59,7 +59,7 @@ Library review picks up the new path.
 | `LYRICS_PROVIDERS` | unset | Ordered comma list of `Lrclib`, `NetEase`, `Megalobiz`, `Musixmatch` and `Genius`; unset tries `Lrclib` and `Musixmatch`, in that order. NetEase is asked at most 15 times a minute, so a pass over a large library takes hours with it. Other names are ignored with a warning at startup; with no known name, no lyrics are fetched |
 | `LYRICS_PROVIDER_TIMEOUT` | `30` | Maximum seconds for one provider lookup before its circuit-breaker records a failure |
 | `ARTWORK` | `both` | Cover art: `sidecar`, `embed`, or `both` |
-| `COLLECTION_BACKUP_DIR` | `/collection_backups` in Compose; app data otherwise | Container path for collection backups from completed Library scans and terminal Library walks and Gap Fill runs |
+| `COLLECTION_BACKUP_DIR` | `/collection_backups` in Compose; app data otherwise | Container path for collection backups from completed Library scans, terminal Library walks and Gap Fill runs, **Back up now** and `--collection-backup` |
 | `LASTFM_API_KEY` | unset | Enables the Discover tab; without it the tab does not appear. The key's Last.fm account needs Pro. Also settable on the Settings page, and `LASTFM_API_KEY_FILE` reads it from a file |
 | `AUTO_LIBRARY_SCAN` | `true` | Offer the first Library scan on the Search page on first run, and auto-resume an interrupted library scan when the app is idle (`false` turns both off; **Resume scan** still works) |
 | `NEW_RELEASE_CHECK_INTERVAL` | `86400` | How often (seconds) to auto-check for new releases, at least 900; daily (also on Settings) |

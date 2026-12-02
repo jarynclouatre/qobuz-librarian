@@ -625,6 +625,10 @@ def _add_mode_arguments(p):
     modes.add_argument("--reset-walk-seen", action="store_true",
                    help="forget which artists and albums the walks have "
                         "already checked, and exit")
+    modes.add_argument("--collection-backup", action="store_true",
+                   help="write the collection backup now (same as web "
+                        "Settings, Back up now), and exit. Local; no Qobuz "
+                        "login needed.")
 
 
 def _add_offer_arguments(p):
@@ -776,7 +780,7 @@ def _reject_flags_without_their_mode(p, args):
     # flags alongside them would silently drop it.
     other_run_mode = (args.upgrade_walk or args.downsample_walk
                       or args.lyrics_walk or args.migrate or args.reset_walk_seen
-                      or args.library_walk
+                      or args.collection_backup or args.library_walk
                       or args.album_gaps or args.repair or args.settings)
     # Reject flag/mode combinations that would otherwise be silently dropped
     # or accepted.
@@ -829,6 +833,7 @@ def _reject_mode_conflicts(p, args):
         ("--lyrics-walk", args.lyrics_walk),
         ("--migrate", args.migrate),
         ("--reset-walk-seen", args.reset_walk_seen),
+        ("--collection-backup", args.collection_backup),
         ("--settings", args.settings),
     ) if on]
     if len(requested) > 1:
@@ -859,6 +864,8 @@ def _reject_mode_conflicts(p, args):
     # artist mode, which would be confusing in a script. Reject it.
     if args.artist is not None and not args.artist.strip():
         p.error("--artist needs an artist name")
+    if args.collection_backup and args.dry_run:
+        p.error("--collection-backup has no dry run; drop --dry-run")
     if (args.lyrics_rescan or args.lyrics_synced_only) and not args.lyrics_walk:
         p.error("--lyrics-rescan / --lyrics-synced-only only apply with "
                 "--lyrics-walk")
@@ -1435,6 +1442,7 @@ def main():
     )
     other_modes = (
         args.reset_walk_seen,
+        args.collection_backup,
         args.migrate,
         args.lyrics_walk,
         args.downsample_walk,
@@ -1446,6 +1454,14 @@ def main():
     # Single-instance lock first; fail fast before doing any other work.
     # Hold the file handle for the lifetime of main() so the lock persists.
     _lockfile = acquire_run_lock()
+
+    # Like Back up now in the web app, this only reads the library, so a
+    # saved queue does not hold it up.
+    if args.collection_backup:
+        from qobuz_librarian.modes.collection_backup import (
+            run_collection_backup_mode,
+        )
+        raise SystemExit(run_collection_backup_mode())
 
     queue = _SavedQueue(_lockfile)
     refusal = queue.refusal(any(queue_modes), any(other_modes))
