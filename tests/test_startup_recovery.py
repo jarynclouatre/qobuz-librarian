@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -1263,3 +1264,34 @@ def test_start_up_removes_a_cut_off_download_no_saved_queue_claims(
     assert (kept / "Album" / "01 Track.flac").read_bytes() == b"audio"
     retry = tmp_path / "staging" / cfg.BEETS_RETRY_DIR
     assert not retry.exists() or not any(retry.iterdir())
+
+
+def test_a_track_moved_before_beets_saved_its_path_stays_listed(tmp_path, monkeypatch):
+    music, staging = tmp_path / "music", tmp_path / "staging"
+    (music / "Artist" / "Album").mkdir(parents=True)
+    staging.mkdir()
+    monkeypatch.setattr(cfg, "MUSIC_ROOT", music)
+    monkeypatch.setattr(cfg, "BEETS_DB_PATH", tmp_path / "beets.db")
+    saved, moved, waiting = (f"Artist/Album/0{n}.flac" for n in (1, 2, 3))
+    for name in (saved, moved):
+        (music / name).write_bytes(b"audio")
+    (staging / "3.flac").write_bytes(b"audio")
+    with sqlite3.connect(cfg.BEETS_DB_PATH) as db:
+        db.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, path BLOB)")
+        db.executemany("INSERT INTO items (path) VALUES (?)", [
+            (os.fsencode(path),)
+            for path in (saved, staging / "2.flac", staging / "3.flac")])
+    snapshot = {
+        "root": str(music),
+        "intent": [{"slot": str(n), "path": str(staging / f"{n}.flac")}
+                   for n in (1, 2, 3)],
+        "moves": [{"slot": str(n), "path": path}
+                  for n, path in enumerate((saved, moved, waiting), 1)],
+    }
+
+    assert beets.refile_moved_beets_rows(beets.moved_import_tracks(snapshot)) == 2
+
+    with sqlite3.connect(cfg.BEETS_DB_PATH) as db:
+        paths = [os.fsdecode(path) for (path,) in db.execute(
+            "SELECT path FROM items ORDER BY id")]
+    assert paths == [saved, moved, str(staging / "3.flac")]

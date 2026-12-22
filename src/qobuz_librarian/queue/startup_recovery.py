@@ -32,6 +32,8 @@ from qobuz_librarian.integrations.beets import (
     inspect_managed_carrier,
     inspect_managed_reservation,
     managed_sources_untouched,
+    moved_import_tracks,
+    refile_moved_beets_rows,
     remove_unwritten_managed_carrier,
     reopen_managed_evidence,
     retire_backup_beets_entries,
@@ -1601,17 +1603,13 @@ def _backup_only_files(backup, album):
     return " and ".join(filter(None, (", ".join(left[:-1]), left[-1])))
 
 
-def _partly_filed_album(snapshot):
+def _partly_filed_album(snapshot, moved):
     """The folder Beets moved tracks to before it stopped, or None."""
     try:
-        folder = os.path.commonpath([
-            os.path.dirname(mapping["destination"]["path"])
-            for mapping in snapshot["mappings"]])
-    except (KeyError, TypeError, ValueError):
+        folder = Path(os.path.commonpath([path.parent for _, path in moved]))
+    except ValueError:
         return None
-    if folder in ("", "."):
-        return None
-    return Path(snapshot["root"]) / folder
+    return None if folder == Path(snapshot["root"]) else folder
 
 
 def _retire_partly_replaced_album(authority, backup, album):
@@ -1629,8 +1627,8 @@ def _retire_partly_replaced_album(authority, backup, album):
 def _set_partial_import_aside(authority, journal, item, reference, launched):
     """Clear a download Beets stopped part-way through filing.
 
-    What Beets moved stays in the library, rows pointing at files still in
-    staging go, the rest is kept as an ordinary kept staging group, and any
+    What Beets moved stays in the library with its rows pointed there, rows
+    for files still in staging go, the rest is kept as an ordinary kept staging group, and any
     backup is handed to Settings. Each step is proved before the next; one
     that can't be leaves the item blocked.
     """
@@ -1651,6 +1649,8 @@ def _set_partial_import_aside(authority, journal, item, reference, launched):
             blocked + " The folders it made in your library could not be "
             "checked, so it stays blocked."
         )
+    filed = moved_import_tracks(snapshot)
+    listed = refile_moved_beets_rows(filed)
     if not forget_staged_beets_rows(record["path"] for record in intent):
         return _blocked_settlement(
             blocked + " The records beets kept for the unfiled tracks could "
@@ -1704,10 +1704,14 @@ def _set_partial_import_aside(authority, journal, item, reference, launched):
     if settled.status is not BlockedItemSettlementStatus.DISCARDED:
         return settled
     moved = len(intent) - staged
+    missing = moved - min(listed, moved)
+    unlisted = "" if not missing else ", though Beets may not list " + (
+        f"{missing} of them" if missing < moved else
+        "it" if moved == 1 else "them")
     reason = (
         f"The download was cleared. Beets had moved {plural(moved, 'track')} "
         f"into your library, and {'it stays' if moved == 1 else 'they stay'} "
-        f"there, though Beets may not list {'it' if moved == 1 else 'them'}."
+        f"there{unlisted}."
         if moved else
         "The download was cleared. Beets had not filed any of its tracks."
     )
@@ -1727,7 +1731,7 @@ def _set_partial_import_aside(authority, journal, item, reference, launched):
     if backup is not None and backup.receipt.get("kind") == "upgrade":
         only = _backup_only_files(backup, Path(backup.receipt["origin"]))
         reason += f" The album it replaced is {_upgrade_backup_kept(only)}"
-        album = _partly_filed_album(snapshot)
+        album = _partly_filed_album(snapshot, filed)
         if not _retire_partly_replaced_album(authority, backup, album):
             reason += (
                 " Beets may still list the replaced album in the same "

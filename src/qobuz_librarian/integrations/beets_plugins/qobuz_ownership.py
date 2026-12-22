@@ -175,6 +175,7 @@ class QobuzOwnershipPlugin(BeetsPlugin):
         self._managed_root_identity = None
         self._managed_generation = 0
         self._managed_previous_hash = None
+        self._managed_moves = {}
         if self._managed_intent:
             first = self._managed_intent[0]["_snapshot"]
             self._managed_owner = first["owner"]
@@ -494,6 +495,9 @@ class QobuzOwnershipPlugin(BeetsPlugin):
                             "managed_declaration": declaration,
                         }
                         self._source_items.append(selected)
+                        if declaration is not None:
+                            self._managed_moves[declaration["slot"]] = (
+                                os.fsdecode(os.fsencode(os.sep).join(parts)))
                     finally:
                         transferred = (
                             selected is not None
@@ -930,6 +934,13 @@ class QobuzOwnershipPlugin(BeetsPlugin):
                 if not parts or parts[:-1] != selected["destination_parent"]:
                     raise ValueError("ownership destination changed")
                 selected["pending_move"] = (source_path, destination_path)
+                declaration = selected.get("managed_declaration")
+                if declaration is not None:
+                    planned = os.fsdecode(os.fsencode(os.sep).join(parts))
+                    if self._managed_moves.get(declaration["slot"]) != planned:
+                        # Beets numbers a name that is already taken.
+                        self._managed_moves[declaration["slot"]] = planned
+                        self._write_locked(sealed=False, items=[])
             except (OSError, TypeError, ValueError):
                 selected["pending_move"] = None
                 if getattr(self, "_managed", False):
@@ -1496,6 +1507,11 @@ class QobuzOwnershipPlugin(BeetsPlugin):
                 "mappings": items,
                 "cleanup_directories": self._created_payload_locked(),
             }
+            if not sealed and self._managed_moves:
+                payload["moves"] = [
+                    {"slot": slot, "path": path}
+                    for slot, path in self._managed_moves.items()
+                ]
             self._managed_previous_hash = _write_managed_snapshot(
                 self._fd, payload)
             self._managed_generation = generation

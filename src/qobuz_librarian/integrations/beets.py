@@ -1108,6 +1108,25 @@ def _valid_managed_mapping(value):
     )
 
 
+def _valid_managed_moves(value):
+    """Where an unsealed snapshot says Beets is about to file each track."""
+    if type(value.get("moves")) is not list or value.get("sealed") is not False:
+        return False
+    slots = {item["slot"] for item in value["intent"]}
+    named = set()
+    for move in value["moves"]:
+        if (
+            type(move) is not dict
+            or set(move) != {"slot", "path"}
+            or move["slot"] not in slots
+            or move["slot"] in named
+            or _ownership_relative_parts(move["path"]) is None
+        ):
+            return False
+        named.add(move["slot"])
+    return True
+
+
 def _valid_managed_snapshot(value):
     fields = {
         "version",
@@ -1129,7 +1148,8 @@ def _valid_managed_snapshot(value):
         return False
     return (
         type(value) is dict
-        and set(value) in (fields, fields | {"replaced_entries"})
+        and set(value) in (
+            fields, fields | {"replaced_entries"}, fields | {"moves"})
         and ("replaced_entries" not in value or (
             value.get("generation") in (0, 1)
             and _beets_snapshot_from_record(value["replaced_entries"]) is not None
@@ -1156,6 +1176,7 @@ def _valid_managed_snapshot(value):
         and isinstance(value.get("intent"), list)
         and bool(value["intent"])
         and all(_valid_managed_binding(item) for item in value["intent"])
+        and ("moves" not in value or _valid_managed_moves(value))
         and isinstance(value.get("mappings"), list)
         and all(_valid_managed_mapping(item) for item in value["mappings"])
         and isinstance(value.get("cleanup_directories"), list)
@@ -2799,6 +2820,60 @@ def clear_stopped_import_folders(snapshot):
     finally:
         if root_fd is not None:
             os.close(root_fd)
+
+
+def moved_import_tracks(snapshot):
+    """(staged path, library path) for each track a stopped import moved
+    into the library, as far as its record can tell."""
+    planned = {move["slot"]: move["path"] for move in snapshot.get("moves", ())}
+    moved = []
+    for record in snapshot["intent"]:
+        relative = planned.get(record["slot"])
+        if relative is None or os.path.lexists(record["path"]):
+            continue
+        path = Path(snapshot["root"]) / relative
+        if path.is_file() and not path.is_symlink():
+            moved.append((record["path"], path))
+    return moved
+
+
+def refile_moved_beets_rows(moved):
+    """Point the rows of tracks a stopped import moved at the library.
+
+    Beets saves a track's new path only after its file has moved, so a stop
+    in between leaves the row on staging. Returns how many of ``moved`` Beets
+    then lists in the library.
+    """
+    database = beets_db.path()
+    if not moved or database is None or not database.is_file():
+        return 0
+    try:
+        root = _catalogue_item_path(Path(cfg.MUSIC_ROOT) / "placeholder").parent
+        with beets_db.transaction(database) as connection:
+            rows = {}
+            for item_id, raw_path in connection.execute("SELECT id, path FROM items"):
+                try:
+                    path = _catalogue_item_path(raw_path, allow_external=True)
+                except (OSError, TypeError, ValueError):
+                    continue
+                rows.setdefault(path, []).append(item_id)
+            listed = 0
+            for staged, path in moved:
+                ids = rows.get(Path(staged), ())
+                if len(ids) == 1:
+                    connection.execute(
+                        "UPDATE items SET path = ? WHERE id = ?",
+                        (os.fsencode(path.relative_to(root)), ids[0]))
+                    listed += 1
+                elif not ids and path in rows:
+                    listed += 1
+            return listed
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
+        log.info(fmt(
+            C.YELLOW,
+            f"  ⚠  Couldn't point Beets at the tracks it had moved ({exc}).",
+        ))
+        return 0
 
 
 def managed_sources_untouched(snapshot):
