@@ -34,6 +34,8 @@ from qobuz_librarian.integrations.beets import (
     managed_sources_untouched,
     moved_import_tracks,
     refile_moved_beets_rows,
+    remove_partial_copies,
+    remove_stopped_import_partials,
     remove_unwritten_managed_carrier,
     reopen_managed_evidence,
     retire_backup_beets_entries,
@@ -443,14 +445,17 @@ def _retain_unclaimed_staging_runs(authority, names, *, discard) -> bool:
     The boot holder owns the run lock, so no live rip can be writing these.
     With ``discard`` a folder is removed once no Beets row points into it;
     otherwise, or when those rows can't be dropped, it is moved aside for
-    review. A refusal (a file changed while it was checked) falls back to the
-    attention stop instead of touching the tree.
+    review. A partial copy Beets left in the library of one of its tracks
+    goes first. A refusal (a file changed while it was checked) falls back
+    to the attention stop instead of touching the tree.
     """
     settled = True
     for name in names:
         _require_authority(authority)
         run = bind_unclaimed_staging_run(name)
         current = capture_staging_run(run) if run is not None else None
+        if current is not None:
+            remove_partial_copies([current.path])
         # The rows name the files where they are now, so they go first.
         forgotten = discard and current is not None and forget_staged_beets_rows(
             (current.path / relative for relative, _identity in current.files),
@@ -1627,10 +1632,11 @@ def _retire_partly_replaced_album(authority, backup, album):
 def _set_partial_import_aside(authority, journal, item, reference, launched):
     """Clear a download Beets stopped part-way through filing.
 
-    What Beets moved stays in the library with its rows pointed there, rows
-    for files still in staging go, the rest is kept as an ordinary kept staging group, and any
-    backup is handed to Settings. Each step is proved before the next; one
-    that can't be leaves the item blocked.
+    What Beets moved stays in the library with its rows pointed there, and
+    its partial copy of the next track goes. Rows for files still in staging
+    go, the rest is kept as an ordinary kept staging group, and any backup
+    is handed to Settings. Each step is proved before the next; one that
+    can't be leaves the item blocked.
     """
     _state, manifest_hash, snapshot = launched
     owner = {"operation_id": journal.operation_id, "item_id": item.item_id}
@@ -1644,6 +1650,7 @@ def _set_partial_import_aside(authority, journal, item, reference, launched):
         if reference_.kind != _STAGING_RUN_KIND:
             return _blocked_settlement(blocked)
     _require_authority(authority)
+    remove_stopped_import_partials(snapshot)
     if not clear_stopped_import_folders(snapshot):
         return _blocked_settlement(
             blocked + " The folders it made in your library could not be "
@@ -1829,6 +1836,7 @@ def settle_blocked_item(
         if launched is not None and launched[0] == _IMPORT_UNTOUCHED:
             # Beets adds an album's rows before it moves the files; rows for
             # files still in staging are dropped so nothing points at them.
+            remove_stopped_import_partials(launched[2])
             if not forget_staged_beets_rows(
                 record["path"] for record in launched[2]["intent"]
             ):

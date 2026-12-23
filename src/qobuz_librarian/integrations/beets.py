@@ -2837,6 +2837,18 @@ def moved_import_tracks(snapshot):
     return moved
 
 
+def remove_stopped_import_partials(snapshot):
+    """Remove the partial copies a stopped import left of the tracks still
+    staged, beside where it was filing them."""
+    planned = {move["slot"]: move["path"] for move in snapshot.get("moves", ())}
+    staged = [record for record in snapshot["intent"]
+              if os.path.lexists(record["path"])]
+    remove_partial_copies(
+        {os.path.dirname(record["path"]) for record in staged},
+        {(Path(snapshot["root"]) / planned[record["slot"]]).parent
+         for record in staged if record["slot"] in planned})
+
+
 def refile_moved_beets_rows(moved):
     """Point the rows of tracks a stopped import moved at the library.
 
@@ -5799,16 +5811,39 @@ def _clean_up_failed_import(roots, folders, since_ns):
     folder changed since then."""
     # FAT keeps times to 2 seconds, and a share's clock can run a little behind.
     changed_since = since_ns - 5_000_000_000
+    folders = _changed_library_folders(folders, changed_since)
+    _remove_beets_partials(roots, folders, changed_since)
+    # A new folder's birth time can trail the clock read above by a tick.
+    _remove_new_empty_folders(folders, since_ns - 1_000_000_000)
+
+
+def _changed_library_folders(folders, since_ns):
+    """``folders``, then the folders up to three levels below them and below
+    the library root that changed since ``since_ns``."""
     folders = [Path(folder) for folder in folders if folder is not None]
     level = [Path(cfg.MUSIC_ROOT), *folders]
     for _depth in range(3):
         level = [child for parent in level
-                 for child in _changed_subfolders(parent, changed_since)]
+                 for child in _changed_subfolders(parent, since_ns)]
         folders.extend(level)
-    folders = list(dict.fromkeys(folders))
-    _remove_beets_partials(roots, folders, changed_since)
-    # A new folder's birth time can trail the clock read above by a tick.
-    _remove_new_empty_folders(folders, since_ns - 1_000_000_000)
+    return list(dict.fromkeys(folders))
+
+
+def remove_partial_copies(roots, folders=()):
+    """Remove the partial copies of the tracks staged under ``roots`` that a
+    stop left where Beets was copying them, in ``folders`` or a library
+    folder changed since those tracks were written."""
+    written = []
+    for root in roots:
+        try:
+            written.extend(path.stat().st_mtime_ns for path in Path(root).rglob("*")
+                           if path.suffix.lower() in cfg.AUDIO_EXTS and path.is_file())
+        except OSError:
+            continue
+    if written:
+        since_ns = min(written) - 5_000_000_000
+        _remove_beets_partials(
+            roots, _changed_library_folders(folders, since_ns), since_ns)
 
 
 def _forget_failed_import_rows(roots):

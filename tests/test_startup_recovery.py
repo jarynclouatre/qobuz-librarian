@@ -1295,3 +1295,29 @@ def test_a_track_moved_before_beets_saved_its_path_stays_listed(tmp_path, monkey
         paths = [os.fsdecode(path) for (path,) in db.execute(
             "SELECT path FROM items ORDER BY id")]
     assert paths == [saved, moved, str(staging / "3.flac")]
+
+
+def test_a_stop_while_beets_copied_a_track_leaves_no_partial_copy(tmp_path, monkeypatch):
+    music, staging = tmp_path / "music", tmp_path / "staging"
+    album = music / "Artist" / "Album"
+    album.mkdir(parents=True)
+    staging.mkdir()
+    monkeypatch.setattr(cfg, "MUSIC_ROOT", music)
+    (album / "01.flac").write_bytes(b"one")
+    (staging / "2.flac").write_bytes(b"two" * 1000)
+    partial = album / ".02.flac.k3j9x0ab.beets"
+    partial.write_bytes(b"two" * 10)
+    other = album / ".03.flac.p0q8z2cd.beets"
+    other.write_bytes(b"something else")
+    snapshot = {
+        "root": str(music),
+        "intent": [{"slot": str(n), "path": str(staging / f"{n}.flac")}
+                   for n in (1, 2)],
+        "moves": [{"slot": str(n), "path": f"Artist/Album/0{n}.flac"}
+                  for n in (1, 2)],
+    }
+
+    beets.remove_stopped_import_partials(snapshot)
+
+    assert sorted(path.name for path in album.iterdir()) == [
+        ".03.flac.p0q8z2cd.beets", "01.flac"]
