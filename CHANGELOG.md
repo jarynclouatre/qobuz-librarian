@@ -2,6 +2,14 @@
 
 All notable changes to Qobuz Librarian are recorded here, newest first. The project follows [semantic versioning](https://semver.org/).
 
+## [1.6.4] - 2026-12-22
+
+The collection backup runs from the command line, and the next start tidies up after a download cut off during its import.
+
+- `--collection-backup` writes the collection backup, as **Back up now** does in Settings, so a scheduled job can run it. Like any CLI run, it needs the web app stopped or in terminal mode. It exits with status 1 when the backup is not written and 3 when the web app or another run holds the library.
+- After a queued download is cut off during its import, the next start lists the tracks that reached your music folder in beets and removes the unfinished copy of the one beets was filing.
+- The Docker image takes tomlkit 0.15.3 and packaging 26.4.
+
 ## [1.6.3] - 2026-11-27
 
 Repair keeps its backup until a refill is confirmed, Migration keeps disc-named albums together, and Compose checks that the music folder exists.
